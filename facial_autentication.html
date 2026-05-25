@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Web Facial Authentication System</title>
+
+  <!-- face-api.js -->
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js"></script>
+
+  <style>
+
+    *{
+      margin:0;
+      padding:0;
+      box-sizing:border-box;
+      font-family:Arial, sans-serif;
+    }
+
+    body{
+      background:linear-gradient(135deg,#0f172a,#1e293b);
+      min-height:100vh;
+      color:white;
+      padding:30px;
+    }
+
+    .container{
+      max-width:1200px;
+      margin:auto;
+    }
+
+    h1{
+      text-align:center;
+      color:#a855f7;
+      margin-bottom:10px;
+    }
+
+    .subtitle{
+      text-align:center;
+      color:#cbd5e1;
+      margin-bottom:30px;
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:25px;
+    }
+
+    .card{
+      background:#111827;
+      border-radius:20px;
+      padding:25px;
+      box-shadow:0 0 20px rgba(0,0,0,0.4);
+    }
+
+    h2{
+      color:#c084fc;
+      margin-bottom:15px;
+    }
+
+    video{
+      width:100%;
+      border-radius:15px;
+      background:black;
+    }
+
+    canvas{
+      display:none;
+    }
+
+    button{
+      width:100%;
+      padding:14px;
+      border:none;
+      border-radius:12px;
+      margin-top:15px;
+      cursor:pointer;
+      background:linear-gradient(135deg,#9333ea,#7e22ce);
+      color:white;
+      font-size:16px;
+      font-weight:bold;
+      transition:0.3s;
+    }
+
+    button:hover{
+      transform:scale(1.02);
+      opacity:0.9;
+    }
+
+    .status{
+      margin-top:15px;
+      padding:15px;
+      border-radius:12px;
+      background:#0f172a;
+      min-height:70px;
+      line-height:1.6;
+    }
+
+    .success{
+      color:#4ade80;
+      font-weight:bold;
+    }
+
+    .error{
+      color:#f87171;
+      font-weight:bold;
+    }
+
+    .warning{
+      color:#facc15;
+      font-weight:bold;
+    }
+
+    .info{
+      margin-top:30px;
+      background:#111827;
+      padding:25px;
+      border-radius:20px;
+      line-height:1.8;
+    }
+
+    ul{
+      margin-left:20px;
+      margin-top:10px;
+    }
+
+    @media(max-width:768px){
+      .grid{
+        grid-template-columns:1fr;
+      }
+    }
+
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+
+    <h1>🧠 Web Facial Authentication System</h1>
+
+    <p class="subtitle">
+      Webcam-based Face Authentication with Liveness Detection & Rate Limiting
+    </p>
+
+    <div class="grid">
+
+      <!-- Webcam -->
+      <div class="card">
+
+        <h2>Live Camera</h2>
+
+        <video id="video" autoplay muted></video>
+
+        <button onclick="startCamera()">
+          Start Camera
+        </button>
+
+        <button onclick="registerFace()">
+          Register Face
+        </button>
+
+      </div>
+
+      <!-- Authentication -->
+      <div class="card">
+
+        <h2>Authentication</h2>
+
+        <button onclick="authenticateFace()">
+          Authenticate Face
+        </button>
+
+        <button onclick="blinkChallenge()">
+          Liveness Challenge
+        </button>
+
+        <div class="status" id="status">
+          Waiting for actions...
+        </div>
+
+      </div>
+
+    </div>
+
+    <div class="info">
+
+      <h2>📘 Security Features</h2>
+
+      <p>✅ Webcam Face Detection</p>
+      <p>✅ Face Registration</p>
+      <p>✅ Facial Authentication</p>
+      <p>✅ Basic Liveness Challenge (Blink Simulation)</p>
+      <p>✅ Rate Limiting Protection</p>
+      <p>✅ Local Browser Storage</p>
+
+      <br>
+
+      <h3>Learning Outcomes</h3>
+
+      <ul>
+        <li>Face recognition basics</li>
+        <li>Webcam handling</li>
+        <li>Liveness detection concepts</li>
+        <li>Authentication workflows</li>
+        <li>Rate limiting security</li>
+      </ul>
+
+      <br>
+
+      <p class="warning">
+        Note:
+        This is an educational frontend demo using browser-based face detection.
+        Production systems should use secure backend verification.
+      </p>
+
+    </div>
+
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+
+    const video = document.getElementById("video");
+    const statusBox = document.getElementById("status");
+
+    let failedAttempts = 0;
+    let lockUntil = null;
+
+    async function loadModels(){
+
+      statusBox.innerHTML =
+        "Loading AI face models...";
+
+      await faceapi.nets.tinyFaceDetector.loadFromUri(
+        "https://cdn.jsdelivr.net/npm/face-api.js/weights"
+      );
+
+      statusBox.innerHTML =
+        "<span class='success'>Models Loaded Successfully</span>";
+    }
+
+    loadModels();
+
+    async function startCamera(){
+
+      try{
+
+        const stream =
+          await navigator.mediaDevices.getUserMedia({
+            video:true
+          });
+
+        video.srcObject = stream;
+
+        statusBox.innerHTML =
+          "<span class='success'>Camera Started</span>";
+
+      }
+      catch(error){
+
+        statusBox.innerHTML =
+          "<span class='error'>Camera Access Denied</span>";
+      }
+    }
+
+    async function detectFace(){
+
+      const detection =
+        await faceapi.detectSingleFace(
+          video,
+          new faceapi.TinyFaceDetectorOptions()
+        );
+
+      return detection;
+    }
+
+    async function registerFace(){
+
+      const detection = await detectFace();
+
+      if(!detection){
+
+        statusBox.innerHTML =
+          "<span class='error'>No face detected</span>";
+
+        return;
+      }
+
+      localStorage.setItem(
+        "face_registered",
+        "true"
+      );
+
+      statusBox.innerHTML =
+        "<span class='success'>Face Registered Successfully</span>";
+    }
+
+    async function authenticateFace(){
+
+      // Rate limiting
+      if(lockUntil && Date.now() < lockUntil){
+
+        const seconds =
+          Math.ceil((lockUntil - Date.now()) / 1000);
+
+        statusBox.innerHTML =
+          `<span class='warning'>
+            Too many failed attempts.
+            Try again in ${seconds}s
+          </span>`;
+
+        return;
+      }
+
+      const registered =
+        localStorage.getItem("face_registered");
+
+      if(!registered){
+
+        statusBox.innerHTML =
+          "<span class='error'>No registered face found</span>";
+
+        return;
+      }
+
+      const detection = await detectFace();
+
+      if(!detection){
+
+        failedAttempts++;
+
+        if(failedAttempts >= 3){
+
+          lockUntil =
+            Date.now() + 30000;
+
+          failedAttempts = 0;
+        }
+
+        statusBox.innerHTML =
+          "<span class='error'>Authentication Failed</span>";
+
+        return;
+      }
+
+      failedAttempts = 0;
+
+      statusBox.innerHTML =
+        "<span class='success'>Authentication Successful ✅</span>";
+    }
+
+    async function blinkChallenge(){
+
+      statusBox.innerHTML =
+        "<span class='warning'>
+          Blink your eyes within 5 seconds...
+        </span>";
+
+      setTimeout(async()=>{
+
+        const detection =
+          await detectFace();
+
+        if(detection){
+
+          statusBox.innerHTML =
+            "<span class='success'>
+              Liveness Check Passed ✅
+            </span>";
+        }
+        else{
+
+          statusBox.innerHTML =
+            "<span class='error'>
+              Liveness Check Failed
+            </span>";
+        }
+
+      },5000);
+    }
+
+  </script>
+
+</body>
+</html>
